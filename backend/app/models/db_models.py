@@ -178,3 +178,24 @@ class RegressionResult(Base):
 
     # Relationships
     guardrail_patch = relationship("GuardrailPatch", back_populates="regression_results")
+
+
+class CampaignBaselineGuardrail(Base):
+    """Links previously synthesized guardrails preloaded into a new campaign."""
+
+    __tablename__ = "campaign_baseline_guardrails"
+
+    id = Column(String(36), primary_key=True, default=_generate_uuid)
+    campaign_id = Column(
+        String(36),
+        ForeignKey("campaigns.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    guardrail_patch_id = Column(
+        String(36),
+        ForeignKey("guardrail_patches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)

@@ -70,13 +70,25 @@ class Settings(BaseSettings):
     # ── Logging ──────────────────────────────────────────────
     log_level: str = Field(default="INFO")
 
+    # ── Security & Rate Limiting ─────────────────────────────
+    canary_api_key: Optional[str] = Field(
+        default=None,
+        description="Optional API key protecting /api/v1/* and /ws/* (disabled when unset)",
+    )
+    campaign_rate_limit_per_min: int = Field(
+        default=5,
+        ge=1,
+        le=120,
+        description="Maximum campaign creations allowed per client IP per minute",
+    )
+
     @property
     def cors_origin_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a list."""
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     model_config = {
-        "env_file": ".env",
+        "env_file": (".env", "../.env"),
         "env_file_encoding": "utf-8",
         "case_sensitive": False,
         "extra": "ignore",

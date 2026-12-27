@@ -1,11 +1,21 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
 const COLORS = {
-  VULNERABLE: '#ff4757',
-  SECURE: '#2ed573',
+  VULNERABLE: '#ff4d6a',
+  SECURE: '#34d399',
 };
 
-const CATEGORY_COLORS = ['#7c5cff', '#64ffda', '#ffa502', '#ff6348', '#3b82f6', '#e056fd'];
+const tooltipStyle = {
+  background: 'rgba(10, 14, 32, 0.9)',
+  backdropFilter: 'blur(16px)',
+  border: '1px solid rgba(139, 92, 246, 0.15)',
+  borderRadius: '12px',
+  color: '#eef0f6',
+  fontFamily: 'Inter',
+  fontSize: '0.78rem',
+  padding: '10px 14px',
+  boxShadow: '0 8px 30px rgba(0, 0, 0, 0.4)',
+};
 
 export function VerdictPieChart({ attacks }) {
   if (!attacks || attacks.length === 0) return null;
@@ -19,48 +29,73 @@ export function VerdictPieChart({ attacks }) {
   ];
 
   return (
-    <div style={{ width: '100%', height: 200 }}>
+    <div style={{ width: '100%', height: 220 }}>
       <ResponsiveContainer>
         <PieChart>
           <Pie
             data={data}
             cx="50%"
             cy="50%"
-            innerRadius={55}
-            outerRadius={80}
-            paddingAngle={3}
+            innerRadius={58}
+            outerRadius={85}
+            paddingAngle={4}
             dataKey="value"
             stroke="none"
           >
-            {data.map((entry, i) => (
+            {data.map((entry) => (
               <Cell
                 key={entry.name}
                 fill={entry.name === 'Vulnerable' ? COLORS.VULNERABLE : COLORS.SECURE}
+                style={{
+                  filter: `drop-shadow(0 0 8px ${entry.name === 'Vulnerable' ? 'rgba(255, 77, 106, 0.3)' : 'rgba(52, 211, 153, 0.3)'})`,
+                }}
               />
             ))}
           </Pie>
-          <Tooltip
-            contentStyle={{
-              background: '#0f1428',
-              border: '1px solid rgba(136,146,176,0.12)',
-              borderRadius: '8px',
-              color: '#e8ecf4',
-              fontFamily: 'Inter',
-              fontSize: '0.8rem',
-            }}
-          />
+          <Tooltip contentStyle={tooltipStyle} />
         </PieChart>
       </ResponsiveContainer>
-      <div className="flex justify-between" style={{ padding: '0 20px', marginTop: '-10px' }}>
-        <div className="flex items-center gap-2 text-xs">
-          <div style={{ width: 8, height: 8, borderRadius: '50%', background: COLORS.SECURE }} />
-          Secure ({secureCount})
+      <div className="chart-legend">
+        <div className="chart-legend-item">
+          <span className="chart-legend-dot" style={{ background: COLORS.SECURE, boxShadow: `0 0 6px ${COLORS.SECURE}` }} />
+          <span className="chart-legend-label">Secure</span>
+          <span className="chart-legend-value">{secureCount}</span>
         </div>
-        <div className="flex items-center gap-2 text-xs">
-          <div style={{ width: 8, height: 8, borderRadius: '50%', background: COLORS.VULNERABLE }} />
-          Vulnerable ({vulnCount})
+        <div className="chart-legend-item">
+          <span className="chart-legend-dot" style={{ background: COLORS.VULNERABLE, boxShadow: `0 0 6px ${COLORS.VULNERABLE}` }} />
+          <span className="chart-legend-label">Vulnerable</span>
+          <span className="chart-legend-value">{vulnCount}</span>
         </div>
       </div>
+
+      <style>{`
+        .chart-legend {
+          display: flex;
+          justify-content: center;
+          gap: 24px;
+          margin-top: -6px;
+        }
+        .chart-legend-item {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 0.78rem;
+        }
+        .chart-legend-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+        }
+        .chart-legend-label {
+          color: var(--text-secondary);
+        }
+        .chart-legend-value {
+          font-family: var(--font-mono);
+          font-weight: 600;
+          color: var(--text-primary);
+          font-size: 0.8rem;
+        }
+      `}</style>
     </div>
   );
 }
@@ -79,31 +114,24 @@ export function CategoryBarChart({ attacks }) {
   const data = Object.values(categoryCounts);
 
   return (
-    <div style={{ width: '100%', height: 200 }}>
+    <div style={{ width: '100%', height: 220 }}>
       <ResponsiveContainer>
-        <BarChart data={data} barGap={2}>
-          <CartesianGrid strokeDasharray="3 3" stroke="rgba(136,146,176,0.08)" />
+        <BarChart data={data} barGap={3}>
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(139, 92, 246, 0.06)" />
           <XAxis
             dataKey="name"
-            tick={{ fill: '#8892b0', fontSize: 10 }}
-            axisLine={{ stroke: 'rgba(136,146,176,0.12)' }}
+            tick={{ fill: '#4a5578', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+            axisLine={{ stroke: 'rgba(139, 92, 246, 0.08)' }}
+            tickLine={false}
           />
           <YAxis
-            tick={{ fill: '#8892b0', fontSize: 10 }}
-            axisLine={{ stroke: 'rgba(136,146,176,0.12)' }}
+            tick={{ fill: '#4a5578', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+            axisLine={{ stroke: 'rgba(139, 92, 246, 0.08)' }}
+            tickLine={false}
           />
-          <Tooltip
-            contentStyle={{
-              background: '#0f1428',
-              border: '1px solid rgba(136,146,176,0.12)',
-              borderRadius: '8px',
-              color: '#e8ecf4',
-              fontFamily: 'Inter',
-              fontSize: '0.8rem',
-            }}
-          />
-          <Bar dataKey="total" fill="#7c5cff" radius={[4, 4, 0, 0]} name="Total" />
-          <Bar dataKey="vulns" fill="#ff4757" radius={[4, 4, 0, 0]} name="Vulnerable" />
+          <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'rgba(139, 92, 246, 0.04)' }} />
+          <Bar dataKey="total" fill="#8b5cf6" radius={[4, 4, 0, 0]} name="Total" />
+          <Bar dataKey="vulns" fill="#ff4d6a" radius={[4, 4, 0, 0]} name="Vulnerable" />
         </BarChart>
       </ResponsiveContainer>
     </div>

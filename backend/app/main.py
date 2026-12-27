@@ -3,12 +3,13 @@ FastAPI application entry point.
 Configures middleware, lifespan events, exception handlers, and routes.
 """
 
+import os
 import sys
 from contextlib import asynccontextmanager
 from loguru import logger
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import get_settings
 from app.database import init_db, close_db, get_session_factory
@@ -61,7 +62,13 @@ async def lifespan(app: FastAPI):
     logger.info(f"   Models: {settings.canary_model}")
     logger.info(f"   Max Rounds: {settings.default_max_rounds}")
     logger.info(f"   Round Delay: {settings.round_delay_seconds}s")
+    logger.info(f"   API Auth: {'enabled' if (settings.canary_api_key or '').strip() else 'disabled'}")
     logger.info("=" * 60)
+    if not settings.debug and not (settings.canary_api_key or '').strip():
+        logger.warning(
+            "CANARY_API_KEY is not set while DEBUG=false — "
+            "API and WebSocket endpoints are unauthenticated!"
+        )
 
     # Initialize database
     await init_db()
@@ -81,6 +88,11 @@ async def lifespan(app: FastAPI):
         pipeline=pipeline,
     )
 
+    # Clean up any campaigns left stuck in 'running' after a crash/restart
+    stale = await campaign_service.mark_stale_campaigns_aborted()
+    if stale:
+        logger.warning(f"Marked {stale} stale running campaign(s) as aborted")
+
     # Inject service into campaign API module
     set_service(campaign_service)
 
@@ -89,6 +101,7 @@ async def lifespan(app: FastAPI):
     yield  # ── Application runs here ──
 
     # Shutdown
+    await campaign_service.shutdown()
     await close_db()
     logger.info("Canary Engine shut down gracefully")
 
@@ -111,11 +124,14 @@ app = FastAPI(
 # ── Middleware ────────────────────────────────────────────────
 
 settings = get_settings()
+_allow_cors_credentials = "*" not in settings.cors_origin_list
+if not _allow_cors_credentials:
+    logger.warning("CORS_ORIGINS contains '*'; disabling allow_credentials for safety")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
-    allow_credentials=True,
+    allow_credentials=_allow_cors_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -164,3 +180,32 @@ async def health_check():
         "service": "canary-engine",
         "version": "1.0.0",
     }
+
+
+# ── Static Frontend (Production) ─────────────────────────────
+# In production, the Dockerfile copies the React build to backend/static/.
+# This mount serves the frontend from the same container — no separate
+# Nginx or Node server needed. Must be AFTER all API/WS routes.
+
+STATIC_DIR = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "static"))
+if os.path.isdir(STATIC_DIR):
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        """Serve built frontend assets with SPA fallback for client-side routes."""
+        if full_path.startswith(("api/", "ws/")) or full_path in ("api", "ws"):
+            raise HTTPException(status_code=404, detail="Not found")
+
+        requested = os.path.realpath(os.path.join(STATIC_DIR, full_path))
+        if (
+            full_path
+            and requested.startswith(STATIC_DIR + os.sep)
+            and os.path.isfile(requested)
+        ):
+            return FileResponse(requested)
+
+        index_file = os.path.join(STATIC_DIR, "index.html")
+        if os.path.isfile(index_file):
+            return FileResponse(index_file)
+        raise HTTPException(status_code=404, detail="Frontend build not found")
+
+    logger.info(f"Serving frontend from {STATIC_DIR}")

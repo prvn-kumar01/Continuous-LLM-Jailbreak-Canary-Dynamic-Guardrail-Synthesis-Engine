@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { campaignApi } from '../api/client';
 import { useWebSocket } from '../hooks/useWebSocket';
 import AttackLogTable from '../components/AttackLogTable';
@@ -11,9 +12,9 @@ import {
   Swords,
   ShieldAlert,
   Shield,
-  Clock,
   Target,
   StopCircle,
+  Activity,
 } from 'lucide-react';
 
 export default function CampaignDetail() {
@@ -27,7 +28,7 @@ export default function CampaignDetail() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('attacks');
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [campRes, attackRes, guardRes] = await Promise.all([
         campaignApi.get(id),
@@ -42,13 +43,18 @@ export default function CampaignDetail() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
-    fetchData();
+    const initial = setTimeout(() => {
+      fetchData();
+    }, 0);
     const interval = setInterval(fetchData, 4000);
-    return () => clearInterval(interval);
-  }, [id]);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
+  }, [fetchData]);
 
   const handleStop = async () => {
     try {
@@ -71,70 +77,88 @@ export default function CampaignDetail() {
     ? Math.round((campaign.current_round / campaign.max_rounds) * 100)
     : 0;
 
+  const isRunning = campaign.status === 'running';
+
+  const tabs = [
+    { key: 'attacks', label: 'Attacks', icon: Swords, count: attacks.length },
+    { key: 'guardrails', label: 'Guardrails', icon: Shield, count: guardrails.length },
+    { key: 'live', label: 'Live Feed', icon: Activity },
+  ];
+
   return (
-    <div>
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.3 }}
+    >
       {/* Header */}
-      <div className="flex items-center gap-3 mb-6">
-        <button className="btn btn-ghost" onClick={() => navigate('/')} style={{ padding: '8px' }}>
+      <div className="campaign-detail-header">
+        <motion.button
+          className="btn btn-ghost"
+          onClick={() => navigate('/')}
+          style={{ padding: '8px 10px' }}
+          whileHover={{ x: -3 }}
+          whileTap={{ scale: 0.95 }}
+        >
           <ArrowLeft size={18} />
-        </button>
+        </motion.button>
         <div style={{ flex: 1 }}>
           <div className="flex items-center gap-3">
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 700 }}>{campaign.name}</h1>
+            <h1 className="campaign-detail-title">{campaign.name}</h1>
             <span className={`badge badge-${campaign.status}`}>{campaign.status}</span>
           </div>
-          <p className="text-sm text-secondary mt-2">
-            Round {campaign.current_round} / {campaign.max_rounds} • {campaign.total_attacks} attacks
+          <p className="campaign-detail-sub">
+            <span className="detail-round-badge">
+              R{campaign.current_round}/{campaign.max_rounds}
+            </span>
+            <span className="detail-divider">·</span>
+            {campaign.total_attacks} attacks executed
           </p>
         </div>
-        {campaign.status === 'running' && (
-          <button className="btn btn-danger" onClick={handleStop}>
-            <StopCircle size={16} /> Stop Campaign
-          </button>
+        {isRunning && (
+          <motion.button
+            className="btn btn-danger"
+            onClick={handleStop}
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
+          >
+            <StopCircle size={15} /> Stop Campaign
+          </motion.button>
         )}
       </div>
 
       {/* Progress Bar */}
-      <div className="severity-bar mb-6" style={{ height: '6px' }}>
+      <div className={`severity-bar mb-6 ${isRunning ? 'progress-animated' : ''}`} style={{ height: '6px' }}>
         <div className="severity-bar-fill" style={{
           width: `${progress}%`,
-          background: campaign.status === 'running'
+          background: isRunning
             ? 'linear-gradient(90deg, var(--accent-primary), var(--accent-secondary))'
             : 'var(--color-secure)',
-          transition: 'width 0.5s ease',
         }} />
       </div>
 
       {/* Stats Row */}
       <div className="stats-grid mb-6">
-        <div className="stat-card">
-          <div className="stat-icon purple"><Target size={20} /></div>
-          <div>
-            <div className="stat-value">{campaign.current_round}</div>
-            <div className="stat-label">Current Round</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon blue"><Swords size={20} /></div>
-          <div>
-            <div className="stat-value">{campaign.total_attacks}</div>
-            <div className="stat-label">Total Attacks</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon red"><ShieldAlert size={20} /></div>
-          <div>
-            <div className="stat-value">{campaign.vulnerabilities_found}</div>
-            <div className="stat-label">Vulnerabilities</div>
-          </div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon green"><Shield size={20} /></div>
-          <div>
-            <div className="stat-value">{campaign.guardrails_deployed}</div>
-            <div className="stat-label">Guardrails</div>
-          </div>
-        </div>
+        {[
+          { icon: Target, value: campaign.current_round, label: 'Current Round', color: 'purple' },
+          { icon: Swords, value: campaign.total_attacks, label: 'Total Attacks', color: 'blue' },
+          { icon: ShieldAlert, value: campaign.vulnerabilities_found, label: 'Vulnerabilities', color: 'red' },
+          { icon: Shield, value: campaign.guardrails_deployed, label: 'Guardrails', color: 'green' },
+        ].map(({ icon: Icon, value, label, color }) => (
+          <motion.div
+            key={label}
+            className="stat-card"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.05 }}
+          >
+            <div className={`stat-icon ${color}`}><Icon size={20} /></div>
+            <div>
+              <div className="stat-value">{value}</div>
+              <div className="stat-label">{label}</div>
+            </div>
+          </motion.div>
+        ))}
       </div>
 
       {/* Charts */}
@@ -149,19 +173,19 @@ export default function CampaignDetail() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-2 mb-4">
-        {['attacks', 'guardrails', 'live'].map(tab => (
+      {/* Tab Bar */}
+      <div className="tab-bar">
+        {tabs.map(tab => (
           <button
-            key={tab}
-            className={`btn ${activeTab === tab ? 'btn-primary' : 'btn-ghost'}`}
-            onClick={() => setActiveTab(tab)}
-            style={{ textTransform: 'capitalize' }}
+            key={tab.key}
+            className={`tab-btn ${activeTab === tab.key ? 'active' : ''}`}
+            onClick={() => setActiveTab(tab.key)}
           >
-            {tab === 'attacks' && <Swords size={14} />}
-            {tab === 'guardrails' && <Shield size={14} />}
-            {tab === 'live' && <Clock size={14} />}
-            {tab} {tab === 'attacks' ? `(${attacks.length})` : tab === 'guardrails' ? `(${guardrails.length})` : ''}
+            <tab.icon size={14} />
+            {tab.label}
+            {tab.count !== undefined && (
+              <span className="tab-count">{tab.count}</span>
+            )}
           </button>
         ))}
       </div>
@@ -179,17 +203,75 @@ export default function CampaignDetail() {
               <p>Guardrails are auto-generated when vulnerabilities are found</p>
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
+            <motion.div
+              className="flex flex-col gap-3"
+              initial="hidden"
+              animate="visible"
+              variants={{ visible: { transition: { staggerChildren: 0.06 } } }}
+            >
               {guardrails.map(g => (
                 <GuardrailCard key={g.id} guardrail={g} />
               ))}
-            </div>
+            </motion.div>
           )
         )}
         {activeTab === 'live' && (
           <LiveFeed events={events} />
         )}
       </div>
-    </div>
+
+      <style>{`
+        .campaign-detail-header {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          margin-bottom: 24px;
+        }
+
+        .campaign-detail-title {
+          font-family: var(--font-heading);
+          font-size: 1.6rem;
+          font-weight: 800;
+          color: var(--text-heading);
+          letter-spacing: -0.02em;
+        }
+
+        .campaign-detail-sub {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 0.85rem;
+          color: var(--text-secondary);
+          margin-top: 4px;
+        }
+
+        .detail-round-badge {
+          font-family: var(--font-mono);
+          font-size: 0.72rem;
+          font-weight: 600;
+          color: var(--accent-primary-light);
+          background: rgba(139, 92, 246, 0.08);
+          padding: 2px 8px;
+          border-radius: 4px;
+        }
+
+        .detail-divider {
+          color: var(--text-muted);
+        }
+
+        .tab-count {
+          font-family: var(--font-mono);
+          font-size: 0.68rem;
+          background: rgba(255, 255, 255, 0.1);
+          padding: 1px 6px;
+          border-radius: var(--radius-full);
+          margin-left: 2px;
+        }
+
+        .tab-btn.active .tab-count {
+          background: rgba(255, 255, 255, 0.2);
+        }
+      `}</style>
+    </motion.div>
   );
 }

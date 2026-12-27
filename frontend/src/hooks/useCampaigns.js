@@ -24,10 +24,15 @@ export function useCampaigns() {
   }, []);
 
   useEffect(() => {
-    fetchCampaigns();
+    const initial = setTimeout(() => {
+      fetchCampaigns();
+    }, 0);
     // Poll every 5 seconds for active campaigns
     const interval = setInterval(fetchCampaigns, 5000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
   }, [fetchCampaigns]);
 
   const createCampaign = useCallback(async (data) => {

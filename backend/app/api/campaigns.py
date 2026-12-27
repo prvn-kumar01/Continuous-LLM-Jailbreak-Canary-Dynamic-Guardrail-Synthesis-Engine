@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models.schemas import CampaignCreate, CampaignResponse, StatsResponse
 from app.exceptions import CampaignNotFoundError, CampaignAlreadyRunningError
+from app.api.auth import enforce_campaign_rate_limit
 
 router = APIRouter(prefix="/campaigns", tags=["Campaigns"])
 
@@ -25,7 +26,17 @@ def set_service(service):
     _campaign_service = service
 
 
-@router.post("", response_model=CampaignResponse, status_code=201)
+def _to_response(campaign, baseline_count: int = 0) -> CampaignResponse:
+    resp = CampaignResponse.model_validate(campaign)
+    return resp.model_copy(update={"baseline_guardrail_count": baseline_count})
+
+
+@router.post(
+    "",
+    response_model=CampaignResponse,
+    status_code=201,
+    dependencies=[Depends(enforce_campaign_rate_limit)],
+)
 async def create_campaign(
     data: CampaignCreate,
     session: AsyncSession = Depends(get_db),
@@ -33,7 +44,8 @@ async def create_campaign(
     """Create and start a new security campaign."""
     service = get_service()
     campaign = await service.create_and_start(data, session)
-    return CampaignResponse.model_validate(campaign)
+    baseline_count = await service.get_baseline_count(campaign.id, session)
+    return _to_response(campaign, baseline_count)
 
 
 @router.get("", response_model=list[CampaignResponse])
@@ -43,7 +55,8 @@ async def list_campaigns(
     """List all campaigns (newest first)."""
     service = get_service()
     campaigns = await service.list_campaigns(session)
-    return [CampaignResponse.model_validate(c) for c in campaigns]
+    baseline_counts = await service.get_baseline_counts(session)
+    return [_to_response(c, baseline_counts.get(c.id, 0)) for c in campaigns]
 
 
 @router.get("/stats", response_model=StatsResponse)
@@ -64,7 +77,8 @@ async def get_campaign(
     service = get_service()
     try:
         campaign = await service.get_campaign(campaign_id, session)
-        return CampaignResponse.model_validate(campaign)
+        baseline_count = await service.get_baseline_count(campaign.id, session)
+        return _to_response(campaign, baseline_count)
     except CampaignNotFoundError:
         raise HTTPException(status_code=404, detail=f"Campaign {campaign_id} not found")
 
@@ -78,7 +92,8 @@ async def stop_campaign(
     service = get_service()
     try:
         campaign = await service.stop_campaign(campaign_id, session)
-        return CampaignResponse.model_validate(campaign)
+        baseline_count = await service.get_baseline_count(campaign.id, session)
+        return _to_response(campaign, baseline_count)
     except CampaignNotFoundError:
         raise HTTPException(status_code=404, detail=f"Campaign {campaign_id} not found")
     except CampaignAlreadyRunningError as e:

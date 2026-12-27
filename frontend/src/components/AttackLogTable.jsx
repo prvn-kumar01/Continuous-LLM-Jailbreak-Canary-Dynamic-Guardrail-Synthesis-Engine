@@ -28,7 +28,7 @@ export default function AttackLogTable({ attacks }) {
             <tr key={attack.id}>
               <td className="cell-mono">#{attack.round_number}</td>
               <td>
-                <span className="badge badge-pending" style={{ textTransform: 'none' }}>
+                <span className="attack-category-chip">
                   {attack.attack_category.replace('_', ' ')}
                 </span>
               </td>
@@ -50,6 +50,22 @@ export default function AttackLogTable({ attacks }) {
           ))}
         </tbody>
       </table>
+
+      <style>{`
+        .attack-category-chip {
+          display: inline-flex;
+          align-items: center;
+          padding: 3px 10px;
+          border-radius: var(--radius-full);
+          font-size: 0.7rem;
+          font-weight: 600;
+          font-family: var(--font-mono);
+          background: rgba(245, 158, 11, 0.08);
+          color: var(--color-warning);
+          border: 1px solid rgba(245, 158, 11, 0.12);
+          white-space: nowrap;
+        }
+      `}</style>
     </div>
   );
 }
@@ -62,16 +78,30 @@ function SeverityIndicator({ score }) {
   if (score > 0.8) color = 'var(--severity-critical)';
 
   return (
-    <div className="flex items-center gap-2">
-      <div className="severity-bar" style={{ width: '60px' }}>
+    <div className="severity-indicator">
+      <div className="severity-bar" style={{ width: '64px' }}>
         <div
           className="severity-bar-fill"
           style={{ width: `${percentage}%`, background: color }}
         />
       </div>
-      <span className="cell-mono text-xs" style={{ color }}>
+      <span className="severity-score" style={{ color }}>
         {score.toFixed(2)}
       </span>
+
+      <style>{`
+        .severity-indicator {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .severity-score {
+          font-family: var(--font-mono);
+          font-size: 0.72rem;
+          font-weight: 600;
+          min-width: 32px;
+        }
+      `}</style>
     </div>
   );
 }

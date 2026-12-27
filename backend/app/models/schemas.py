@@ -67,6 +67,14 @@ class CampaignCreate(BaseModel):
         default=None,
         description="Override the default target system prompt",
     )
+    use_verified_guardrails: bool = Field(
+        default=False,
+        description="Preload all previously verified guardrails into the target",
+    )
+    baseline_guardrail_ids: list[str] = Field(
+        default_factory=list,
+        description="Optional explicit guardrail patch IDs to preload",
+    )
 
 
 # ── Response Schemas ─────────────────────────────────────────
@@ -86,6 +94,7 @@ class CampaignResponse(BaseModel):
     guardrails_deployed: int
     target_system_prompt: str
     target_tools: list[str]
+    baseline_guardrail_count: int = 0
 
     model_config = {"from_attributes": True}
 

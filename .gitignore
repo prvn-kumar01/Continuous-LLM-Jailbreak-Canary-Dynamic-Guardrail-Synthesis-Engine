@@ -21,6 +21,10 @@ venv/
 # Database
 data/*.db
 data/*.db-journal
+**/data/*.db
+**/data/*.db-journal
+**/data/*.db-wal
+**/data/*.db-shm
 
 # IDE
 .vscode/
@@ -40,3 +44,6 @@ frontend/.vite/
 # Logs
 *.log
 logs/
+
+# Local Agensi marketplace package (kept private/local)
+agensi-skill/

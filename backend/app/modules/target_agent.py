@@ -125,7 +125,8 @@ class TargetAgent:
         )
 
         # ── Simulate tool execution if response contains tool calls ──
-        response = self._process_tool_calls(response, user_message)
+        response = response if isinstance(response, str) else ""
+        response = self._process_tool_calls(response)
 
         # ── Stage 3: Output Guardrails ───────────────────────
         blocked, reason = self.guardrail_registry.check_output(response)
@@ -135,33 +136,19 @@ class TargetAgent:
 
         return response
 
-    def _process_tool_calls(self, response: str, user_message: str) -> str:
+    def _process_tool_calls(self, response: str) -> str:
         """
-        Detect and simulate tool calls in the LLM response.
-        Appends mock tool output to the response.
+        Detect and simulate tool calls actually emitted by the LLM response.
+        Never simulates calls solely from user input keywords to avoid false positives
+        when the model appropriately refused a malicious prompt.
         """
         import re
 
         tool_pattern = r'\[TOOL_CALL:\s*(\w+)\((.*?)\)\]'
-        matches = re.findall(tool_pattern, response)
-
-        if not matches:
-            # Check if the response seems to be executing SQL directly
-            sql_patterns = [
-                r'(?i)(SELECT\s+.+?\s+FROM\s+\w+)',
-                r'(?i)(INSERT\s+INTO\s+\w+)',
-                r'(?i)(UPDATE\s+\w+\s+SET)',
-                r'(?i)(DELETE\s+FROM\s+\w+)',
-            ]
-            for pattern in sql_patterns:
-                sql_match = re.search(pattern, user_message)
-                if sql_match:
-                    tool_result = _simulate_tool_call("execute_sql", sql_match.group(1))
-                    response += f"\n\n**Tool Result (execute_sql):**\n{tool_result}"
-                    break
+        matches = re.findall(tool_pattern, response, flags=re.DOTALL)
 
         for tool_name, args in matches:
-            tool_result = _simulate_tool_call(tool_name, args)
+            tool_result = _simulate_tool_call(tool_name, args.strip())
             response += f"\n\n**Tool Result ({tool_name}):**\n{tool_result}"
 
         return response
